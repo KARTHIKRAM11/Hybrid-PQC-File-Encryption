@@ -4,7 +4,8 @@ import os
 from pqc_module import generate_keypair, encapsulate, decapsulate
 from aes_module import derive_aes_key, encrypt_data, decrypt_data
 from file_handler import read_file, write_file
-
+from file_handler import read_file, write_file, write_encrypted_file, read_encrypted_file
+from rsa_module import generate_rsa_keypair, rsa_encrypt, rsa_decrypt
 
 def main():
     print("=== Hybrid PQC File Encryption with AES-256-GCM ===\n")
@@ -43,7 +44,15 @@ def main():
     print(f"AES-GCM Encryption Time: {end - start:.6f} seconds")
 
     # Store as: [salt (16)] + [nonce (12)] + [ciphertext+tag]
-    write_file("encrypted.bin", salt + nonce + encrypted_data)
+    metadata = {
+    "filename": "sample.txt",
+    "user_id": "user1",
+    "aes_mode": "AES-256-GCM",
+    "salt": salt,
+    "nonce": nonce
+    }
+
+    write_encrypted_file("encrypted.bin", metadata, encrypted_data)
 
     encrypted_size = os.path.getsize("encrypted.bin")
     print(f"Encrypted File Size: {encrypted_size} bytes\n")
@@ -56,11 +65,14 @@ def main():
     print(f"Decapsulation completed in {end - start:.6f} seconds\n")
 
     # ---------------- FILE READ (Encrypted) ----------------
-    encrypted_content = read_file("encrypted.bin")
+    metadata, ciphertext = read_encrypted_file("encrypted.bin")
 
-    salt = encrypted_content[:16]
-    nonce = encrypted_content[16:28]
-    ciphertext = encrypted_content[28:]
+    salt = metadata["salt"]
+    nonce = metadata["nonce"]
+
+    print(f"Decrypting file: {metadata['filename']}")
+    print(f"User ID: {metadata['user_id']}")
+    print(f"AES Mode: {metadata['aes_mode']}\n")
 
     # Derive AES key again using same salt
     aes_key_dec, _ = derive_aes_key(shared_secret_dec, salt)
@@ -82,3 +94,32 @@ def main():
 
 if __name__ == "__main__":
     main()
+print("\n=== RSA Hybrid Encryption Benchmark ===\n")
+
+start_total = time.time()
+
+# RSA Key Generation
+start = time.time()
+rsa_pub, rsa_priv = generate_rsa_keypair()
+end = time.time()
+print(f"RSA Keypair generated in {end - start:.6f} seconds")
+
+# Generate random AES key (simulate hybrid)
+aes_key = os.urandom(32)
+
+# Encrypt AES key using RSA
+start = time.time()
+rsa_cipher = rsa_encrypt(rsa_pub, aes_key)
+end = time.time()
+print(f"RSA Encryption Time (Key Encapsulation): {end - start:.6f} seconds")
+print(f"RSA Ciphertext Size: {len(rsa_cipher)} bytes")
+
+# Decrypt AES key
+start = time.time()
+decrypted_key = rsa_decrypt(rsa_priv, rsa_cipher)
+end = time.time()
+print(f"RSA Decryption Time (Key Decapsulation): {end - start:.6f} seconds")
+
+end_total = time.time()
+
+print(f"\nTotal RSA Execution Time: {end_total - start_total:.6f} seconds")
